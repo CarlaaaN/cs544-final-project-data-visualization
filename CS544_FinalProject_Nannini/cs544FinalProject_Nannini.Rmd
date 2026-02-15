@@ -1,0 +1,205 @@
+---
+title: "Bob Ross, Final Project Analysis"
+author: "Carla Nannini"
+output:
+  html_document:
+    fig_width: 8
+    code_folding: hide
+    highlight: tango
+    toc: true
+    toc_float:
+      collapsed: true
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.width=8, fig.height=4,
+                      echo=FALSE, warning=FALSE, message=FALSE)
+library(plotly)
+library(tidyverse)
+```
+
+## Preparing the Data
+
+In this project I use the Bob Ross dataset from FiveThirtyEight. 
+The dataset contains indicators for which elements (ie. trees, clouds, mountains, lakes etc.) appear in each Bob Ross episode.
+To prepare this data, I imported the CSV directly from Github using 'read.csv'.
+No major processing was required initially, but I did check the structure and verified all variables were read correctly.
+
+```{r Original_Dataset, echo = TRUE}
+
+##Import Bob Ross Dataset from GitHub
+bobross <- read.csv("https://raw.github.com/fivethirtyeight/data/master/bob-ross/elements-by-episode.csv")
+
+##Look at first few rows
+head(bobross)
+str(bobross)
+```
+
+## Paintings Dataset 
+
+Each row represents one episode of *The Joy of Painting*. The dataset includes binary variables that indicate whether a painting contains a specific element such as trees, clouds, lakes, and mountains.
+After importing the data into R, I chose to focus on the presence of trees and mountains in his paintings, and used these examples to make distribution plots of their proportional value. I computed the value of trees to include (TREE, TREES, and PALM TREES). For "mountain", I included (MOUNTAIN, MOUNTAINS, AND SNOWY_MOUNTAIN). I also created a new numeric variable called 'total_elements', which represents how many elements appear in each painting. This will serve as the main numeric variable for my analysis. Additionally, I was able to compare the presence of trees or absence of trees to the overall total elements ratio in box plot format. Lastly I took random samples of episodes in chunks of 5, 15, 30, and 50 episodes as a demonstration of the Central Limit Theorem using the total_elements numeric variable. Lastly I used alternative sampling measures of stratified sample with equal distribution of with and without trees, as well as random episode samples without replacement for total_elements variable. 
+
+# Bob Ross Painting Analysis
+## Creating Total Elements Variable
+
+To begin exploring the Bob Ross dataset, I examined two variables:
+
+- A Numerical Variable: The total number of elements in a painting (total_elements)
+
+- Two Categorical Variables: Whether a painting contains trees, (tree = 0/1), and whether a painting contains mountains (mountain = 0/1)
+
+
+```{r total_elements, has_tree, echo = TRUE}
+
+# Select only element columns (exclude EPISODE, TITLE)
+element_cols <- bobross %>% 
+  select(-EPISODE, -TITLE) %>% 
+  colnames()
+
+# Create total count of elements per painting
+bobross$total_elements <- rowSums(bobross[element_cols])
+
+# Summary
+summary(bobross$total_elements)
+
+```
+
+# Visualizations
+## Histogram of Total Elements
+
+```{r hist_total_elements, echo = TRUE}
+hist(bobross$total_elements,
+     main = "Distribution of Painting Elements",
+     xlab = "Total Elements")
+```
+
+### Tree Indicator Variable
+
+```{r has_any_tree, echo = TRUE} 
+bobross$has_any_tree <- ifelse(bobross$TREE + bobross$TREES + bobross$PALM_TREES > 0, "Tree", "No Tree") 
+table(bobross$has_any_tree)
+tree_counts <- table(bobross$has_any_tree)
+plot_ly(labels = names(tree_counts),
+        values = as.numeric(tree_counts),
+        type = "pie") %>%
+  layout(title = "Proportion of Paintings With and Without Trees")
+         
+```
+
+
+### Mountain Indicator Variable
+
+```{r has_any_mountain, echo = TRUE} 
+bobross$has_any_mountain <- ifelse(bobross$MOUNTAIN + bobross$MOUNTAINS + bobross$SNOWY_MOUNTAIN > 0, "Mountain", "No Mountain") 
+table(bobross$has_any_mountain)
+mountain_counts <- table(bobross$has_any_mountain)
+plot_ly(labels = names(mountain_counts),
+        values = as.numeric(mountain_counts),
+        type = "pie") %>%
+  layout(title = "Proportion of Paintings With and Without Mountains")
+         
+```
+
+
+### Boxplot by Tree Presence (Base R)
+
+```{r boxplot_has_tree, echo = TRUE}
+boxplot(total_elements ~ has_any_tree,
+        data = bobross,
+        main = "Elements by Presence of Trees",
+        xlab = "Tree in Painting",
+        ylab = "Total Elements")
+```
+
+### Boxplot by Tree Presence (Plotly)
+```{r plotly_tree, echo = TRUE}
+plot_ly(bobross, x = ~has_any_tree, y = ~total_elements,
+        type = "box") %>%
+  layout(title = "Total Elements by Presence of Trees",
+         yaxis = list(title = "Total Elements"),
+         xaxis = list(title = "Tree in Painting"))
+
+```
+
+### Central Limit Theorem 
+
+```{r clt_demo, echo=TRUE, fig.height=8, fig.width=8}
+set.seed(123)
+
+sample_means <- function(n, reps = 1000) {
+  replicate(reps, mean(sample(bobross$total_elements, n , replace = TRUE)))
+}
+mean_5 <- sample_means(5)
+mean_15 <- sample_means(15)
+mean_30 <- sample_means(30)
+mean_50 <- sample_means(50)
+
+par(mfrow = c(2,2))
+hist(mean_5, main = "Sample Means (n = 5)", xlab = "Mean Total Elements")
+hist(mean_15, main = "Sample Means (n = 15)", xlab = "Mean Total Elements")
+hist(mean_30, main = "Sample Means (n = 30)", xlab = "Mean Total Elements")
+hist(mean_50, main = "Sample Means (n = 50)", xlab = "Mean Total Elements")
+par(mfrow = c(1,1))
+
+```
+
+
+### Exploring Alternative Sampling
+
+Next, I explored two sampling approaches to show how sampling selection can influence estimates of total elements per painting:
+
+1. A random sample **without replacement**, which draws 30 episodes randomly from the dataset.
+
+2. A **stratified sample**, which ensures both paintings with and without trees are equally represented by sampling 15 episodes from each subgroup.  
+
+```{r alt_sampling, echo = TRUE, eval = TRUE}
+
+set.seed(123)
+# --- Random Sample without replacement---
+# Take 30 episodes randomly without replacement
+sample_no_replace <- sample(bobross$total_elements, 30, replace = FALSE)
+mean(sample_no_replace)
+
+# ---Stratified sample by presence of trees---
+# Sample 15 episodes from each group (with and without trees)
+strat_sample <- bobross %>%
+  group_by(has_any_tree) %>%
+  slice_sample(n = 15, replace = TRUE) %>%
+  ungroup()
+
+# Summarize average total elements by tree presence
+
+strat_sample_summary <- strat_sample %>%
+  group_by(has_any_tree) %>%
+  summarize(avg_elements = mean(total_elements))
+
+strat_sample_summary
+
+```
+
+
+## Conclusions
+
+From the analysis, several patterns emerge:
+
+-Most Bob Ross paintings contain multiple elements, with an average of 7.993 total elements per painting.
+
+-Because the dataset includes three tree-related variables, combining them into a single has_any_tree indicator provides a more accurate measure of whether a tree appears in the painting. Using the combined variable, I found that 91.6% of paintings contain at least one type of tree.
+
+-Similarly, after combining all mountain-related variables, I found that around 40% of paintings contain a mountain, meaning approximately 60% do not. This confirms that trees are far more common in Bob Ross paintings than mountains.
+
+-The distribution of total elements is slightly right-skewed, with most paintings containing between 5 and 10 elements.
+
+-The Central Limit Theorem demonstration shows that as a sample increases, the sampling distribution of the mean becomes more normally distributed and centers around the population mean of total elements. 
+
+-Even though the raw data is skewed, the CLT holds, and the sampling distribution for n = 30 and n = 50 appear close to normal. 
+
+In exploring alternative sampling methods:
+
+-Random sampling without replacement produces estimates that vary slightly from sampling with replacement, especially for small sample sizes. 
+
+-Stratified sampling by tree presence ensures balanced representation of both groups (with and without trees), enabling more reliable comparisons of how tree presence relates to total elements.
+
+Overall, the analysis shows that trees are a dominant visual element in Bob Ross paintings, mountains appear less frequently, and sampling design can meaningfully influence summary estimates depending on the approach used. 
